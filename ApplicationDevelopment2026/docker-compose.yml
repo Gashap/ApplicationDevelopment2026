@@ -1,0 +1,61 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: jobs
+      RABBITMQ_DEFAULT_PASS: jobs-demo
+    hostname: rabbitmq
+    ports:
+      - "127.0.0.1:${UI_PORT:-15672}:15672"
+    volumes:
+      - broker:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: JobApi/Dockerfile
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+  worker:
+    build:
+      context: .
+      dockerfile: JobWorker/Dockerfile
+    environment:
+      CRASH_AFTER_PUBLISH: ${CRASH_AFTER_PUBLISH:-0}
+      ACK_DELAY_MS: ${ACK_DELAY_MS:-0}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: jobs
+      POSTGRES_USER: jobs
+      POSTGRES_PASSWORD: jobs-demo
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "jobs", "-d", "jobs"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  data:
+  broker:

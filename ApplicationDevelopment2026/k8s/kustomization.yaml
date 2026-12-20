@@ -1,0 +1,37 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - raw/api-service.yaml
+  - raw/rabbitmq-service.yaml
+  - raw/rabbitmq-deployment.yaml
+  - raw/broker-persistentvolumeclaim.yaml
+  - postgres.yaml
+  - api.yaml
+  - worker.yaml
+patches:
+  - target:
+      kind: Service
+      name: rabbitmq
+    patch: |-
+      - op: add
+        path: /spec/ports/-
+        value: {name: amqp, port: 5672, targetPort: 5672}
+  - target:
+      kind: Deployment
+      name: rabbitmq
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/ports/-
+        value: {containerPort: 5672}
+      - op: add
+        path: /spec/template/spec/containers/0/readinessProbe
+        value:
+          tcpSocket: {port: 5672}
+          periodSeconds: 5
+  - target:
+      kind: PersistentVolumeClaim
+      name: broker
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 1Gi
