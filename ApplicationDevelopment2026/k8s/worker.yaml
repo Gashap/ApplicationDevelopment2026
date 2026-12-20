@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {io.kompose.service: worker}
+  template:
+    metadata:
+      labels: {io.kompose.service: worker}
+    spec:
+      initContainers:
+        - name: wait-for-services
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - until nc -z -w 2 postgres 5432 && nc -z -w 2 rabbitmq 5672; do sleep 2; done
+      containers:
+        - name: worker
+          image: jobs-worker:hw12
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: ACK_DELAY_MS, value: "0"}

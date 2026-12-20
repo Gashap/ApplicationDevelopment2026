@@ -1,5 +1,5 @@
 using RabbitMQ.Client;
-using System.Text.Json;
+using System.Text;
 
 public static class Broker
 {
@@ -20,7 +20,7 @@ public static class Broker
         return connection;
     }
 
-    public static async Task Send(IConnection connection, string queue, object message)
+    public static async Task Send(IConnection connection, string queue, Guid id, string type, string payload)
     {
         // Отдельный канал для каждой отправки, чтобы запросы не мешали друг другу.
         var options = new CreateChannelOptions(
@@ -28,8 +28,8 @@ public static class Broker
             publisherConfirmationTrackingEnabled: true);
         await using var channel = await connection.CreateChannelAsync(options);
 
-        var body = JsonSerializer.SerializeToUtf8Bytes(message, JsonSerializerOptions.Web);
-        var properties = new BasicProperties { Persistent = true, ContentType = "application/json" };
+        var body = Encoding.UTF8.GetBytes(payload);
+        var properties = new BasicProperties { MessageId = id.ToString(), Type = type, Persistent = true, ContentType = "application/json" };
 
         // Ждём подтверждения от RabbitMQ, что сообщение принято.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));

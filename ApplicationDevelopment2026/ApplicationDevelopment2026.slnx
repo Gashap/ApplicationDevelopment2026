@@ -3,4 +3,5 @@
   <Project Path="Contracts/Contracts.csproj" />
   <Project Path="JobApi/JobApi.csproj" />
   <Project Path="JobWorker/JobWorker.csproj" />
+  <Project Path="JobApi.Tests/JobApi.Tests.csproj" />
 </Solution>

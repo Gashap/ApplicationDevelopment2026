@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: kompose -f k8s/compose-10.yml convert -o k8s/raw/
+    kompose.version: 1.39.0 (f90c0f540)
+  labels:
+    io.kompose.service: rabbitmq
+  name: rabbitmq
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: rabbitmq
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: kompose -f k8s/compose-10.yml convert -o k8s/raw/
+        kompose.version: 1.39.0 (f90c0f540)
+      labels:
+        io.kompose.service: rabbitmq
+    spec:
+      containers:
+        - env:
+            - name: RABBITMQ_DEFAULT_PASS
+              value: jobs-demo
+            - name: RABBITMQ_DEFAULT_USER
+              value: jobs
+          image: rabbitmq:4-management
+          livenessProbe:
+            exec:
+              command:
+                - rabbitmq-diagnostics
+                - -q
+                - check_running
+            failureThreshold: 20
+            periodSeconds: 5
+            timeoutSeconds: 10
+          name: rabbitmq
+          ports:
+            - containerPort: 15672
+              protocol: TCP
+          volumeMounts:
+            - mountPath: /var/lib/rabbitmq
+              name: broker
+      hostname: rabbitmq
+      restartPolicy: Always
+      volumes:
+        - name: broker
+          persistentVolumeClaim:
+            claimName: broker

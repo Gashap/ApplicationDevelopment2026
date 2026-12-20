@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kompose.cmd: kompose -f k8s/compose-10.yml convert -o k8s/raw/
+    kompose.version: 1.39.0 (f90c0f540)
+  labels:
+    io.kompose.service: worker
+  name: worker
+spec:
+  containers:
+    - env:
+        - name: ACK_DELAY_MS
+          value: "0"
+      image: worker
+      name: worker
+  restartPolicy: OnFailure

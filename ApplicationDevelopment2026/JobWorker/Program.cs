@@ -1,10 +1,14 @@
+using Npgsql;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using System.Text.Json;
 
 await using var connection = await Broker.Connect();
 await using var channel = await connection.CreateChannelAsync();
-var completed = new Dictionary<Guid, JobCompleted>();
+await using var db = await Store.Open("worker");
+await using var init = db.CreateCommand("CREATE TABLE IF NOT EXISTS analyses(job_id uuid PRIMARY KEY, result jsonb NOT NULL, completed_at timestamptz NOT NULL)");
+await init.ExecuteNonQueryAsync();
+_ = Relay.Run(db, connection, "results");
 
 // Для эксперимента с остановкой до ACK. Обычно задержка равна нулю.
 int.TryParse(Environment.GetEnvironmentVariable("ACK_DELAY_MS"), out int delay);
@@ -22,20 +26,31 @@ consumer.ReceivedAsync += async (_, delivery) =>
 
         Console.WriteLine($"Задача {job.Id}, redelivered={delivery.Redelivered}");
 
-        // Если отправка не удалась, при повторной доставке берём готовый ответ.
-        if (!completed.ContainsKey(job.Id))
+
+        if (!Guid.TryParse(delivery.BasicProperties.MessageId, out var messageId)) messageId = job.Id;
+        await using var sql = await db.OpenConnectionAsync();
+        await using var tx = await sql.BeginTransactionAsync();
+        if (await Store.FirstDelivery(sql, "worker", messageId))
         {
             await Task.Delay(2500);
-            completed[job.Id] = new JobCompleted
+            var completed = new JobCompleted
             {
                 Id = job.Id,
                 Result = Analyze(job.Text),
                 CompletedAt = DateTimeOffset.UtcNow
             };
+            await using var insert = new NpgsqlCommand("""
+                INSERT INTO analyses(job_id,result,completed_at) VALUES ($1,$2::jsonb,$3)
+                ON CONFLICT DO NOTHING
+                """, sql);
+            insert.Parameters.AddWithValue(job.Id);
+            insert.Parameters.AddWithValue(JsonSerializer.Serialize(completed.Result, JsonSerializerOptions.Web));
+            insert.Parameters.AddWithValue(completed.CompletedAt);
+            if (await insert.ExecuteNonQueryAsync() == 1)
+                await Store.Enqueue(sql, "JobCompleted", completed);
         }
-
-        await Broker.Send(connection, "results", completed[job.Id]);
-        Console.WriteLine($"Результат {job.Id} отправлен, ACK через {delay} мс");
+        await tx.CommitAsync();
+        Console.WriteLine($"Задача {job.Id} сохранена, ACK через {delay} мс");
         if (delay > 0)
             await Task.Delay(delay);
     }
@@ -54,7 +69,7 @@ consumer.ReceivedAsync += async (_, delivery) =>
         return;
     }
 
-    // Подтверждаем задачу только после отправки результата.
+    // Подтверждаем задачу только после фиксации результата и outbox.
     await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
 };
 
