@@ -1,0 +1,8 @@
+**
+!Contracts/
+!JobApi/
+!JobWorker/
+!**/*.cs
+!**/*.csproj
+**/bin/
+**/obj/

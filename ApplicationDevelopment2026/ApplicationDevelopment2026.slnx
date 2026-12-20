@@ -1,3 +1,6 @@
 <Solution>
   <Project Path="ApplicationDevelopment2026.csproj" />
+  <Project Path="Contracts/Contracts.csproj" />
+  <Project Path="JobApi/JobApi.csproj" />
+  <Project Path="JobWorker/JobWorker.csproj" />
 </Solution>
